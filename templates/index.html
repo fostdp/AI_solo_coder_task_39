@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>实验数据拟合工具</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <div class="container mx-auto px-4 py-8 max-w-7xl">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-gray-800 mb-2">实验数据拟合工具</h1>
+            <p class="text-gray-600">支持线性回归和指数拟合，可视化展示拟合结果</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-1 space-y-6">
+                <div class="bg-white rounded-lg shadow-md p-6">
+                    <h2 class="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                        <span class="w-2 h-6 bg-blue-500 rounded mr-2"></span>
+                        数据输入
+                    </h2>
+                    
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium text-gray-600 mb-2">
+                            粘贴CSV数据（两列，逗号分隔）
+                        </label>
+                        <textarea 
+                            id="csvInput" 
+                            class="w-full h-48 p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono text-sm resize-none"
+                            placeholder="示例格式：&#10;1,2.5&#10;2,4.8&#10;3,7.2&#10;4,9.5&#10;5,12.1"
+                        ></textarea>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium text-gray-600 mb-2">
+                            选择拟合类型
+                        </label>
+                        <div class="flex space-x-4">
+                            <label class="flex items-center cursor-pointer">
+                                <input type="radio" name="fitType" value="linear" checked class="mr-2 text-blue-600 focus:ring-blue-500">
+                                <span class="text-gray-700">线性回归</span>
+                                <span class="ml-1 text-xs text-gray-400">(y = ax + b)</span>
+                            </label>
+                            <label class="flex items-center cursor-pointer">
+                                <input type="radio" name="fitType" value="exponential" class="mr-2 text-blue-600 focus:ring-blue-500">
+                                <span class="text-gray-700">指数拟合</span>
+                                <span class="ml-1 text-xs text-gray-400">(y = ae^bx)</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-2">
+                        <button 
+                            id="fitBtn" 
+                            class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-md transition duration-200 flex items-center justify-center"
+                        >
+                            <span id="fitBtnText">开始拟合</span>
+                            <span id="fitBtnLoading" class="hidden">
+                                <svg class="animate-spin h-5 w-5 ml-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                            </span>
+                        </button>
+                        <button 
+                            id="exampleBtn" 
+                            class="bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-4 rounded-md transition duration-200"
+                        >
+                            示例数据
+                        </button>
+                        <button 
+                            id="clearBtn" 
+                            class="bg-gray-500 hover:bg-gray-600 text-white font-medium py-2 px-4 rounded-md transition duration-200"
+                        >
+                            清空
+                        </button>
+                    </div>
+                </div>
+
+                <div id="resultSection" class="bg-white rounded-lg shadow-md p-6 hidden">
+                    <h2 class="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                        <span class="w-2 h-6 bg-green-500 rounded mr-2"></span>
+                        拟合结果
+                    </h2>
+                    
+                    <div class="space-y-4">
+                        <div class="p-4 bg-blue-50 rounded-md">
+                            <label class="block text-sm font-medium text-blue-600 mb-1">拟合方程</label>
+                            <p id="equationDisplay" class="text-xl font-mono text-blue-800 font-semibold"></p>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="p-3 bg-green-50 rounded-md">
+                                <label class="block text-sm font-medium text-green-600 mb-1">R² (决定系数)</label>
+                                <p id="r2Display" class="text-lg font-semibold text-green-800"></p>
+                            </div>
+                            <div class="p-3 bg-purple-50 rounded-md">
+                                <label class="block text-sm font-medium text-purple-600 mb-1">拟合类型</label>
+                                <p id="fitTypeDisplay" class="text-lg font-semibold text-purple-800"></p>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="p-3 bg-orange-50 rounded-md">
+                                <label class="block text-sm font-medium text-orange-600 mb-1">参数 a</label>
+                                <p id="paramADisplay" class="text-lg font-mono text-orange-800 font-semibold"></p>
+                            </div>
+                            <div class="p-3 bg-red-50 rounded-md">
+                                <label class="block text-sm font-medium text-red-600 mb-1">参数 b</label>
+                                <p id="paramBDisplay" class="text-lg font-mono text-red-800 font-semibold"></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="manualAdjustSection" class="mt-6 p-4 bg-gray-50 rounded-md border border-gray-200 hidden">
+                        <h3 class="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                            <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+                            </svg>
+                            手动调整参数
+                            <span class="ml-2 text-xs text-gray-400 font-normal">（修改后曲线实时更新）</span>
+                        </h3>
+                        
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-xs font-medium text-gray-600 mb-1">参数 a (斜率/系数)</label>
+                                <div class="flex items-center space-x-2">
+                                    <button 
+                                        id="decreaseABtn" 
+                                        class="w-8 h-8 flex items-center justify-center bg-orange-100 hover:bg-orange-200 text-orange-600 rounded transition"
+                                        title="减少 10%"
+                                    >
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"></path>
+                                        </svg>
+                                    </button>
+                                    <input 
+                                        type="number" 
+                                        id="manualParamA" 
+                                        step="any"
+                                        class="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm font-mono focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                                        placeholder="输入参数 a"
+                                    >
+                                    <button 
+                                        id="increaseABtn" 
+                                        class="w-8 h-8 flex items-center justify-center bg-orange-100 hover:bg-orange-200 text-orange-600 rounded transition"
+                                        title="增加 10%"
+                                    >
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                                        </svg>
+                                    </button>
+                                </div>
+                                <p class="mt-1 text-xs text-gray-400">步长: ±10% = <span id="stepSizeA">-</span></p>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-xs font-medium text-gray-600 mb-1">参数 b (截距/指数)</label>
+                                <div class="flex items-center space-x-2">
+                                    <button 
+                                        id="decreaseBBtn" 
+                                        class="w-8 h-8 flex items-center justify-center bg-red-100 hover:bg-red-200 text-red-600 rounded transition"
+                                        title="减少 10%"
+                                    >
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"></path>
+                                        </svg>
+                                    </button>
+                                    <input 
+                                        type="number" 
+                                        id="manualParamB" 
+                                        step="any"
+                                        class="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm font-mono focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                                        placeholder="输入参数 b"
+                                    >
+                                    <button 
+                                        id="increaseBBtn" 
+                                        class="w-8 h-8 flex items-center justify-center bg-red-100 hover:bg-red-200 text-red-600 rounded transition"
+                                        title="增加 10%"
+                                    >
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                                        </svg>
+                                    </button>
+                                </div>
+                                <p class="mt-1 text-xs text-gray-400">步长: ±10% = <span id="stepSizeB">-</span></p>
+                            </div>
+                        </div>
+                        
+                        <div class="mt-4 flex space-x-2">
+                            <button 
+                                id="resetParamsBtn" 
+                                class="flex-1 text-sm bg-gray-200 hover:bg-gray-300 text-gray-700 py-2 px-3 rounded-md transition"
+                            >
+                                重置为机器计算值
+                            </button>
+                            <button 
+                                id="showBothCurvesBtn" 
+                                class="flex-1 text-sm bg-blue-100 hover:bg-blue-200 text-blue-700 py-2 px-3 rounded-md transition"
+                            >
+                                显示对比曲线
+                            </button>
+                        </div>
+                        
+                        <div id="comparisonInfo" class="mt-3 p-2 bg-yellow-50 border border-yellow-200 rounded text-xs text-yellow-700 hidden">
+                            <span class="font-semibold">提示：</span>蓝色曲线 = 机器计算值，<span class="text-red-600">红色曲线</span> = 当前手动调整值
+                        </div>
+                    </div>
+                    
+                    <div class="mt-6">
+                        <button 
+                            id="saveHistoryBtn" 
+                            class="w-full bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-md transition duration-200"
+                        >
+                            保存到历史记录
+                        </button>
+                    </div>
+                </div>
+
+                <div id="errorSection" class="bg-red-50 border border-red-200 rounded-lg p-4 hidden">
+                    <div class="flex items-start">
+                        <svg class="w-5 h-5 text-red-500 mt-0.5 mr-2 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"></path>
+                        </svg>
+                        <div>
+                            <h3 class="text-sm font-medium text-red-800">错误提示</h3>
+                            <p id="errorMessage" class="text-sm text-red-700 mt-1"></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-2 space-y-6">
+                <div class="bg-white rounded-lg shadow-md p-6">
+                    <h2 class="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                        <span class="w-2 h-6 bg-yellow-500 rounded mr-2"></span>
+                        拟合图表
+                    </h2>
+                    <div class="relative" style="height: 500px;">
+                        <canvas id="fitChart"></canvas>
+                        <div id="chartPlaceholder" class="absolute inset-0 flex items-center justify-center text-gray-400">
+                            <div class="text-center">
+                                <svg class="w-16 h-16 mx-auto mb-2 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                                </svg>
+                                <p>请输入数据并点击"开始拟合"查看图表</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-lg shadow-md p-6">
+                    <h2 class="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-between">
+                        <span class="flex items-center">
+                            <span class="w-2 h-6 bg-indigo-500 rounded mr-2"></span>
+                            历史记录
+                        </span>
+                        <div class="flex items-center space-x-2">
+                            <button 
+                                id="refreshHistoryBtn" 
+                                class="text-sm text-blue-600 hover:text-blue-800 flex items-center"
+                            >
+                                <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                                </svg>
+                                刷新
+                            </button>
+                        </div>
+                    </h2>
+                    
+                    <div class="mb-4 p-3 bg-gray-50 rounded-md border border-gray-200">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-sm font-medium text-gray-700">导出 PDF 报告</span>
+                            <button 
+                                id="exportPdfBtn" 
+                                class="text-sm bg-indigo-600 hover:bg-indigo-700 text-white py-1.5 px-4 rounded-md transition flex items-center"
+                            >
+                                <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                                </svg>
+                                导出选中记录
+                            </button>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-3 mb-2">
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1">开始日期</label>
+                                <input 
+                                    type="date" 
+                                    id="filterStartDate" 
+                                    class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                >
+                            </div>
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1">结束日期</label>
+                                <input 
+                                    type="date" 
+                                    id="filterEndDate" 
+                                    class="w-full px-2 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                >
+                            </div>
+                        </div>
+                        
+                        <div class="flex items-center justify-between">
+                            <label class="flex items-center cursor-pointer">
+                                <input type="checkbox" id="selectAllHistory" class="mr-2 rounded text-indigo-600">
+                                <span class="text-xs text-gray-600">全选</span>
+                            </label>
+                            <span class="text-xs text-gray-400" id="selectedCount">已选择: 0 条</span>
+                        </div>
+                    </div>
+                    
+                    <div id="historyList" class="space-y-3 max-h-80 overflow-y-auto">
+                        <p class="text-gray-400 text-center py-8">暂无历史记录</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <footer class="mt-8 text-center text-gray-500 text-sm">
+            <p>实验数据拟合工具 - 基于 Flask + scipy + Chart.js 构建</p>
+        </footer>
+    </div>
+
+    <div id="saveSuccessToast" class="fixed bottom-4 right-4 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 z-50">
+        <div class="flex items-center">
+            <svg class="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path>
+            </svg>
+            <span>保存成功！</span>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
